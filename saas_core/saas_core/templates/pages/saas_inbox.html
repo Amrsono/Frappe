@@ -1,0 +1,240 @@
+{% extends "templates/web.html" %}
+
+{% block content %}
+<div class="container-fluid my-4 px-4">
+    <div class="row g-3" style="min-height: 80vh;">
+        <!-- Left Column: Active Conversation List -->
+        <div class="col-md-4">
+            <div class="card h-100 p-3 shadow-sm border-0">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-primary mb-0"><i class="fa-solid fa-comments me-2"></i><span id="inbox-card-title">Active Support Conversations</span></h5>
+                    <span class="badge bg-primary" id="active-chat-count">0 Active</span>
+                </div>
+                <div class="list-group list-group-flush overflow-auto" id="conversation-list" style="max-height: 70vh;">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Live Chat & Human Takeover Interface -->
+        <div class="col-md-8">
+            <div class="card h-100 shadow-sm border-0 d-flex flex-column">
+                <!-- Chat Header -->
+                <div class="card-header bg-white p-3 border-bottom d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="fw-bold mb-0" id="current-contact-num">Select a conversation from the list</h6>
+                        <small class="text-muted" id="contact-sentiment-badge">Sentiment Tone: Neutral | Lead Score: 50/100</small>
+                    </div>
+                    <div id="takeover-action-area">
+                        <!-- Takeover toggle button -->
+                    </div>
+                </div>
+
+                <!-- Messages Stream -->
+                <div class="card-body p-4 overflow-auto flex-grow-1" id="chat-stream" style="background-color: #f8f9fa; max-height: 55vh;">
+                    <div class="text-center text-muted py-5">
+                        <i class="fa-solid fa-comment-dots fs-1 text-secondary mb-3"></i>
+                        <p id="inbox-empty-stream-msg">Select a contact from the panel to start human support takeover.</p>
+                    </div>
+                </div>
+
+                <!-- Agent Message Reply Footer -->
+                <div class="card-footer bg-white p-3 border-top">
+                    <form id="agent-reply-form">
+                        <div class="input-group">
+                            <input type="text" id="agent-reply-input" class="form-control form-control-lg" placeholder="Type human agent reply..." required disabled>
+                            <button class="btn btn-primary px-4 fw-bold" type="submit" id="btn-agent-send" disabled>
+                                <i class="fa-solid fa-paper-plane me-1"></i> <span id="t-inbox-send-btn">Send Reply</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let activeContact = null;
+let conversationsData = [];
+
+const urlParams = new URLSearchParams(window.location.search);
+let inboxLang = urlParams.get('lang') || localStorage.getItem('tenant_lang') || "en";
+
+const inboxI18n = {
+    en: {
+        back_btn: "<i class='fa-solid fa-arrow-left me-1'></i> Return to Dashboard",
+        title: "Live Support Inbox",
+        lang_btn: "العربية",
+        card_title: "Active Support Conversations",
+        active_suffix: "Active",
+        select_contact: "Select a conversation from the list",
+        sentiment_prefix: "Sentiment Tone",
+        score_prefix: "Lead Score",
+        empty_msg: "Select a contact from the panel to start human support takeover.",
+        input_placeholder: "Type human agent reply...",
+        send_btn: "Send Reply",
+        escalated_badge: "Escalated",
+        no_active: "No active support conversations found.",
+        takeover_enable: "<i class='fa-solid fa-user-gear me-1'></i> Human Agent Takeover",
+        takeover_disable: "<i class='fa-solid fa-robot me-1'></i> Return to AI Bot",
+        urgent: "Urgent",
+        intent: "High Purchase Intent",
+        neutral: "Neutral"
+    },
+    ar: {
+        back_btn: "<i class='fa-solid fa-arrow-right me-1'></i> العودة إلى لوحة التحكم",
+        title: "صندوق الدعم المباشر للشركات",
+        lang_btn: "English",
+        card_title: "المحادثات المباشرة النشطة",
+        active_suffix: "نشطة",
+        select_contact: "اختر محادثة من القائمة",
+        sentiment_prefix: "نبرة الموقف",
+        score_prefix: "درجة الاهتمام",
+        empty_msg: "اختر جهة اتصال من اللوحة للبدء في تقديم الدعم البشري المباشر.",
+        input_placeholder: "اكتب رد الموظف المباشر...",
+        send_btn: "إرسال الرد",
+        escalated_badge: "مصعّد للبشر",
+        no_active: "لا توجد محادثات نشطة حالياً.",
+        takeover_enable: "<i class='fa-solid fa-user-gear me-1'></i> الاستحواذ البشري على المحادثة",
+        takeover_disable: "<i class='fa-solid fa-robot me-1'></i> إعادة إلى روبوت الرد الآلي",
+        urgent: "عاجل",
+        intent: "شراء مؤكد",
+        neutral: "محايد"
+    }
+};
+
+$(document).ready(function() {
+    updateInboxLanguage();
+    loadInboxData();
+});
+
+function toggleInboxLang() {
+    inboxLang = (inboxLang === "en") ? "ar" : "en";
+    localStorage.setItem('tenant_lang', inboxLang);
+    updateInboxLanguage();
+    loadInboxData();
+}
+
+function updateInboxLanguage() {
+    let t = inboxI18n[inboxLang];
+    if(inboxLang === "ar") {
+        $('#inbox-html').attr('dir', 'rtl').attr('lang', 'ar');
+        $('#inbox-bs-css').attr('href', 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css');
+    } else {
+        $('#inbox-html').attr('dir', 'ltr').attr('lang', 'en');
+        $('#inbox-bs-css').attr('href', 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css');
+    }
+
+    $('#inbox-back-btn').html(t.back_btn);
+    $('#inbox-title').text(t.title);
+    $('#inbox-lang-btn').text(t.lang_btn);
+    $('#inbox-card-title').text(t.card_title);
+    $('#inbox-empty-stream-msg').text(t.empty_msg);
+    $('#agent-reply-input').attr('placeholder', t.input_placeholder);
+    $('#t-inbox-send-btn').text(t.send_btn);
+}
+
+function loadInboxData() {
+    frappe.call({
+        method: "saas_core.api.get_live_conversations",
+        callback: function(r) {
+            if(r.message && r.message.conversations) {
+                conversationsData = r.message.conversations;
+                let t = inboxI18n[inboxLang];
+                $('#active-chat-count').text(`${conversationsData.length} ${t.active_suffix}`);
+                renderConversationList();
+                if(activeContact) {
+                    renderChatStream(activeContact);
+                }
+            }
+        }
+    });
+}
+
+function renderConversationList() {
+    let html = '';
+    let t = inboxI18n[inboxLang];
+    conversationsData.forEach(c => {
+        let activeClass = (c.contact === activeContact) ? 'active' : '';
+        let sentimentText = c.sentiment === 'Urgent' ? t.urgent : (c.sentiment === 'High Purchase Intent' ? t.intent : t.neutral);
+        let badgeColor = c.is_escalated ? 'bg-danger' : (c.sentiment === 'High Purchase Intent' ? 'bg-success' : 'bg-secondary');
+        
+        html += `<a href="#" class="list-group-item list-group-item-action ${activeClass} py-3" onclick="selectContact('${c.contact}')">
+            <div class="d-flex w-100 justify-content-between align-items-center">
+                <h6 class="mb-1 fw-bold">${c.contact}</h6>
+                <span class="badge ${badgeColor} ms-2">${c.is_escalated ? t.escalated_badge : sentimentText}</span>
+            </div>
+            <p class="mb-1 text-truncate small">${c.last_message}</p>
+            <small class="text-muted fs-7"><i class="fa-solid fa-fire text-warning me-1"></i>${t.score_prefix}: <strong>${c.lead_score}/100</strong></small>
+        </a>`;
+    });
+    $('#conversation-list').html(html || `<div class="text-center text-muted py-4">${t.no_active}</div>`);
+}
+
+function selectContact(contactNum) {
+    activeContact = contactNum;
+    renderConversationList();
+    renderChatStream(contactNum);
+
+    $('#agent-reply-input, #btn-agent-send').prop('disabled', false);
+}
+
+function renderChatStream(contactNum) {
+    let item = conversationsData.find(c => c.contact === contactNum);
+    if (!item) return;
+
+    let t = inboxI18n[inboxLang];
+    let sentimentText = item.sentiment === 'Urgent' ? t.urgent : (item.sentiment === 'High Purchase Intent' ? t.intent : t.neutral);
+    $('#current-contact-num').html(`<i class="fa-brands fa-whatsapp text-success me-2"></i>${item.contact}`);
+    $('#contact-sentiment-badge').html(`${t.sentiment_prefix}: <strong>${sentimentText}</strong> | ${t.score_prefix}: <strong class="text-primary">${item.lead_score}/100</strong>`);
+
+    let takeoverBtn = item.is_escalated 
+        ? `<button class="btn btn-sm btn-outline-success fw-bold" onclick="toggleTakeover('${contactNum}', 0)">${t.takeover_disable}</button>`
+        : `<button class="btn btn-sm btn-danger fw-bold" onclick="toggleTakeover('${contactNum}', 1)">${t.takeover_enable}</button>`;
+    $('#takeover-action-area').html(takeoverBtn);
+
+    let msgsHtml = '';
+    item.message_history.reverse().forEach(m => {
+        let isIncoming = m.direction === 'Incoming';
+        let align = isIncoming ? 'text-start' : 'text-end';
+        let bg = isIncoming ? 'bg-white text-dark shadow-sm border' : 'bg-primary text-white shadow-sm';
+        
+        msgsHtml += `<div class="d-flex flex-column ${align} mb-3">
+            <div class="d-inline-block p-3 rounded-3 ${bg}" style="max-width: 75%;">
+                <div>${m.message_text}</div>
+                <div class="small opacity-75 mt-1 fs-7">${m.timestamp}</div>
+            </div>
+        </div>`;
+    });
+
+    $('#chat-stream').html(msgsHtml);
+    $('#chat-stream').scrollTop($('#chat-stream')[0].scrollHeight);
+}
+
+function toggleTakeover(contactNum, isEscalated) {
+    frappe.call({
+        method: "saas_core.api.toggle_human_takeover",
+        args: { sender_number: contactNum, is_escalated: isEscalated },
+        callback: function() {
+            loadInboxData();
+        }
+    });
+}
+
+$('#agent-reply-form').on('submit', function(e) {
+    e.preventDefault();
+    if (!activeContact) return;
+
+    let txt = $('#agent-reply-input').val();
+    frappe.call({
+        method: "saas_core.whatsapp_integration.controller.send_whatsapp_message",
+        args: { receiver_number: activeContact, message_text: txt },
+        callback: function() {
+            $('#agent-reply-input').val('');
+            loadInboxData();
+        }
+    });
+});
+</script>
+{% endblock %}

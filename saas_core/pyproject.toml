@@ -1,0 +1,19 @@
+[build-system]
+requires = ["flit_core >=3.2,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "saas_core"
+version = "0.0.1"
+description = "Multi-tenant SaaS platform built on Frappe Framework featuring row-level segregation, subscription management, Meta WhatsApp API integration, and client portal."
+authors = [
+    {name = "Frappe SaaS Team", email = "dev@example.com"}
+]
+dependencies = [
+    "requests"
+]
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.urls]
+Homepage = "https://github.com/frappe/saas_core"

@@ -1,0 +1,92 @@
+{% extends "templates/web.html" %}
+
+{% block content %}
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card shadow p-4 border-0 rounded-3">
+                <div class="text-center mb-4">
+                    <h2 class="fw-bold text-primary">🚀 Start Your 14-Day Free Trial</h2>
+                    <p class="text-muted">Create your tenant account and begin sending automated WhatsApp messages in minutes.</p>
+                </div>
+
+                <div id="signup-alert" class="d-none alert"></div>
+
+                <form id="signup-form">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Company / Business Name</label>
+                        <input type="text" id="company_name" class="form-control form-control-lg" placeholder="e.g. Acme Logistics" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Your Full Name</label>
+                        <input type="text" id="full_name" class="form-control form-control-lg" placeholder="Jane Doe" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Work Email Address</label>
+                        <input type="email" id="email" class="form-control form-control-lg" placeholder="jane@acme.com" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Password</label>
+                        <input type="password" id="password" class="form-control form-control-lg" placeholder="••••••••" required>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">Select Subscription Plan</label>
+                        <select id="plan_name" class="form-select">
+                            <option value="Trial Plan" selected>Trial Plan (0 EGP/mo - 100 Msgs, 2 Users)</option>
+                            <option value="Pro Plan">Pro Plan (2,500 EGP/mo - 5,000 Msgs, 10 Users)</option>
+                            <option value="Enterprise Plan">Enterprise Plan (9,900 EGP/mo - 25,000 Msgs, 50 Users)</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold shadow-sm">
+                        Create Tenant Account & Launch Portal
+                    </button>
+                </form>
+
+                <div class="text-center mt-4">
+                    <small class="text-muted">Already registered? <a href="/login?redirect-to=/saas-dashboard" class="text-decoration-none fw-bold">Sign In to Client Portal</a></small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+frappe.ready(function() {
+    $('#signup-form').on('submit', function(e) {
+        e.preventDefault();
+
+        let alertBox = $('#signup-alert');
+        alertBox.addClass('d-none').removeClass('alert-danger alert-success');
+
+        let data = {
+            company_name: $('#company_name').val(),
+            full_name: $('#full_name').val(),
+            email: $('#email').val(),
+            password: $('#password').val(),
+            plan_name: $('#plan_name').val()
+        };
+
+        frappe.call({
+            method: 'saas_core.api.register_tenant',
+            args: data,
+            callback: function(r) {
+                if (r.message && r.message.status === 'success') {
+                    alertBox.removeClass('d-none').addClass('alert-success').text(r.message.message);
+                    setTimeout(function() {
+                        window.location.href = '/login?redirect-to=/saas-dashboard';
+                    }, 1500);
+                }
+            },
+            error: function(r) {
+                alertBox.removeClass('d-none').addClass('alert-danger').text(r.message || 'Registration failed. Please check inputs.');
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

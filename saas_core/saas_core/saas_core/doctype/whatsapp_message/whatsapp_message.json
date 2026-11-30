@@ -1,0 +1,128 @@
+{
+ "actions": [],
+ "creation": "2026-08-24 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "direction",
+  "sender_number",
+  "receiver_number",
+  "column_break_1",
+  "status",
+  "timestamp",
+  "sentiment",
+  "lead_score",
+  "is_escalated",
+  "section_break_1",
+  "message_text",
+  "voice_transcript"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Tenant / Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "label": "Direction",
+   "options": "Incoming\nOutgoing",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sender_number",
+   "fieldtype": "Data",
+   "label": "Sender Number",
+   "reqd": 1
+  },
+  {
+   "fieldname": "receiver_number",
+   "fieldtype": "Data",
+   "label": "Receiver Number",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Message Status",
+   "options": "Sent\nDelivered\nRead\nFailed\nReceived"
+  },
+  {
+   "fieldname": "timestamp",
+   "fieldtype": "Datetime",
+   "label": "Timestamp"
+  },
+  {
+   "default": "Neutral",
+   "fieldname": "sentiment",
+   "fieldtype": "Select",
+   "label": "AI Sentiment Tone",
+   "options": "Positive\nNeutral\nUrgent\nHigh Purchase Intent"
+  },
+  {
+   "default": "50",
+   "fieldname": "lead_score",
+   "fieldtype": "Int",
+   "label": "AI Lead Score (1-100)"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_escalated",
+   "fieldtype": "Check",
+   "label": "Escalated to Human Agent"
+  },
+  {
+   "fieldname": "section_break_1",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "message_text",
+   "fieldtype": "Small Text",
+   "label": "Message Content"
+  },
+  {
+   "fieldname": "voice_transcript",
+   "fieldtype": "Small Text",
+   "label": "Whisper Speech-to-Text Transcript"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-08-24 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "SaaS Core",
+ "name": "WhatsApp Message",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "All"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "sender_number"
+}

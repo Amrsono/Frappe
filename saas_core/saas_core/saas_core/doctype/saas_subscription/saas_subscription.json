@@ -1,0 +1,91 @@
+{
+ "actions": [],
+ "autoname": "format:SUB-{tenant}-{YYYY}-{#####}",
+ "creation": "2026-08-24 22:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tenant",
+  "plan",
+  "status",
+  "column_break_1",
+  "start_date",
+  "end_date",
+  "stripe_subscription_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "tenant",
+   "fieldtype": "Link",
+   "label": "Tenant (Company)",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "plan",
+   "fieldtype": "Link",
+   "label": "Selected Plan",
+   "options": "SaaS Plan",
+   "reqd": 1
+  },
+  {
+   "default": "Trial",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Subscription Status",
+   "options": "Trial\nActive\nPast Due\nExpired\nCancelled",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "stripe_subscription_id",
+   "fieldtype": "Data",
+   "label": "External Gateway Sub ID"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-08-24 22:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "SaaS Core",
+ "name": "SaaS Subscription",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "All"
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "tenant"
+}

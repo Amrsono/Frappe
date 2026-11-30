@@ -1,0 +1,68 @@
+{% extends "templates/web.html" %}
+
+{% block content %}
+<div class="container my-5">
+    <div class="row card p-4 shadow-sm">
+        <h3>🚀 Client Portal Dashboard</h3>
+        <p class="text-muted">Manage your subscription, billing status, and WhatsApp consumption limits.</p>
+        
+        <div id="subscription-status-alert" class="alert alert-info">
+            Loading subscription metrics...
+        </div>
+        
+        <div class="row text-center mt-3">
+            <div class="col-md-3 col-6 mb-3">
+                <div class="border p-3 rounded bg-light">
+                    <h5>Current Plan</h5>
+                    <h2 id="plan-name" class="text-primary">-</h2>
+                </div>
+            </div>
+            <div class="col-md-3 col-6 mb-3">
+                <div class="border p-3 rounded bg-light">
+                    <h5>WhatsApp Consumption</h5>
+                    <h2 id="whatsapp-usage" class="text-success">- / -</h2>
+                </div>
+            </div>
+            <div class="col-md-3 col-6 mb-3">
+                <div class="border p-3 rounded bg-light">
+                    <h5>Max Users</h5>
+                    <h2 id="max-users" class="text-info">-</h2>
+                </div>
+            </div>
+            <div class="col-md-3 col-6 mb-3">
+                <div class="border p-3 rounded bg-light">
+                    <h5>Expiry Date</h5>
+                    <h2 id="expiry-date" class="text-danger">-</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+frappe.ready(function() {
+    frappe.call({
+        method: "saas_core.api.get_client_dashboard_data",
+        callback: function(r) {
+            if(r.message) {
+                let data = r.message;
+                $('#plan-name').text(data.plan_name);
+                $('#whatsapp-usage').text(`${data.sent_count} / ${data.limit}`);
+                $('#max-users').text(data.max_users || '-');
+                $('#expiry-date').text(frappe.datetime.str_to_user(data.end_date));
+                
+                let alert_box = $('#subscription-status-alert');
+                alert_box.removeClass('alert-info');
+                if (data.status === "Active") {
+                    alert_box.addClass('alert-success').text("Your subscription is active and in good standing!");
+                } else if (data.status === "Expired") {
+                    alert_box.addClass('alert-danger').text("Your subscription is EXPIRED. Please renew to resume services.");
+                } else {
+                    alert_box.addClass('alert-warning').text(`Subscription status: ${data.status}`);
+                }
+            }
+        }
+    });
+});
+</script>
+{% endblock %}

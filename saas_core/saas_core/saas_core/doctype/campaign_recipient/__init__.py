@@ -1,0 +1,1 @@
+# Campaign Recipient DocType Package
