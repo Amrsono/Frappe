@@ -142,7 +142,7 @@ def init_db():
         )""",
         f"""CREATE TABLE IF NOT EXISTS tabUserPermission (
             name {pk_auto},
-            user TEXT,
+            "user" TEXT,
             allow TEXT,
             for_value TEXT
         )""",
@@ -254,7 +254,7 @@ def init_db():
     if cursor.fetchone()[0] == 0:
         cursor.execute("INSERT INTO tabCompany VALUES ('Acme Corp', 'Acme Corp', 'tenant1@acme.com', '15550199', NULL, NULL, NULL)")
         cursor.execute("INSERT INTO tabUser VALUES ('tenant1@acme.com', 'tenant1@acme.com', 'Password@26', 'Acme', 'Admin', 'Website User', 1)")
-        cursor.execute("INSERT INTO tabUserPermission (user, allow, for_value) VALUES ('tenant1@acme.com', 'Company', 'Acme Corp')")
+        cursor.execute("INSERT INTO tabUserPermission (\"user\", allow, for_value) VALUES ('tenant1@acme.com', 'Company', 'Acme Corp')")
         end_d = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
         cursor.execute("INSERT INTO tabSaaSSubscription VALUES ('SUB-Acme Corp-2026-001', 'Acme Corp', 'Pro Plan', ?, ?, 'Active', NULL)", (datetime.now().strftime("%Y-%m-%d"), end_d))
         cursor.execute("INSERT INTO tabWhatsAppSetting (api_url) VALUES ('https://graph.facebook.com/v18.0')")
@@ -271,7 +271,7 @@ def init_db():
     if cursor.fetchone()[0] == 0:
         cursor.execute("INSERT INTO tabCompany VALUES ('Stark Logistics', 'Stark Logistics', 'tony@stark.com', '15550200', NULL, NULL, NULL)")
         cursor.execute("INSERT INTO tabUser VALUES ('tony@stark.com', 'tony@stark.com', 'Password@26', 'Tony', 'Stark', 'Website User', 1)")
-        cursor.execute("INSERT INTO tabUserPermission (user, allow, for_value) VALUES ('tony@stark.com', 'Company', 'Stark Logistics')")
+        cursor.execute("INSERT INTO tabUserPermission (\"user\", allow, for_value) VALUES ('tony@stark.com', 'Company', 'Stark Logistics')")
         end_d2 = (datetime.now() + timedelta(days=14)).strftime("%Y-%m-%d")
         cursor.execute("INSERT INTO tabSaaSSubscription VALUES ('SUB-Stark Logistics-2026-001', 'Stark Logistics', 'Trial Plan', ?, ?, 'Trial', NULL)", (datetime.now().strftime("%Y-%m-%d"), end_d2))
         now_str2 = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -1667,7 +1667,7 @@ class SaasDevHandler(http.server.BaseHTTPRequestHandler):
                 user_email = user_row["email"]
                 role = user_row["user_type"]
 
-                cursor.execute("SELECT for_value FROM tabUserPermission WHERE user = ? AND allow = 'Company'", (user_email,))
+                cursor.execute("SELECT for_value FROM tabUserPermission WHERE \"user\" = ? AND allow = 'Company'", (user_email,))
                 perm_row = cursor.fetchone()
                 company = perm_row["for_value"] if perm_row else ("Acme Corp" if role == "System Manager" else "")
 
@@ -1733,7 +1733,7 @@ class SaasDevHandler(http.server.BaseHTTPRequestHandler):
 
             cursor.execute("INSERT INTO tabCompany VALUES (?, ?, ?, '15550999', NULL, NULL, NULL)", (company_name, company_name, email))
             cursor.execute("INSERT INTO tabUser VALUES (?, ?, ?, ?, ?, 'Website User', 1)", (email, email, password, first_name, last_name))
-            cursor.execute("INSERT INTO tabUserPermission (user, allow, for_value) VALUES (?, 'Company', ?)", (email, company_name))
+            cursor.execute("INSERT INTO tabUserPermission (\"user\", allow, for_value) VALUES (?, 'Company', ?)", (email, company_name))
 
             end_d = (datetime.now() + timedelta(days=14 if plan_name == "Trial Plan" else 30)).strftime("%Y-%m-%d")
             sub_status = "Trial" if plan_name == "Trial Plan" else "Active"
