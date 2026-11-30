@@ -8,138 +8,237 @@ import os
 import uuid
 from datetime import datetime, timedelta
 
-PORT = 8000
-DB_FILE = os.path.join(os.path.dirname(__file__), "saas_core_db.sqlite")
-SESSIONS = {}
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+
+PORT = int(os.environ.get("PORT", 8000))
+DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+DB_FILE = (
+    "/tmp/saas_core_db.sqlite"
+    if os.environ.get("VERCEL")
+    else os.path.join(os.path.dirname(__file__), "saas_core_db.sqlite")
+)
+_DB_INITIALIZED = False
+
+
+class HybridRow(dict):
+    """Row supporting both column-name lookup (`row['col']`) and index lookup (`row[0]`)."""
+    def __init__(self, columns, values):
+        super().__init__(zip(columns, values))
+        self._values = list(values)
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+def _convert_placeholders(sql):
+    """Convert SQLite `?` placeholders to Postgres `%s` outside single-quoted literals."""
+    out = []
+    in_quote = False
+    i = 0
+    while i < len(sql):
+        ch = sql[i]
+        if ch == "'":
+            if in_quote and i + 1 < len(sql) and sql[i + 1] == "'":
+                out.append("''")
+                i += 2
+                continue
+            in_quote = not in_quote
+            out.append(ch)
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class PgCursorWrapper:
+    def __init__(self, cur):
+        self._cur = cur
+
+    def execute(self, sql, params=None):
+        pg_sql = _convert_placeholders(sql)
+        if params is None:
+            self._cur.execute(pg_sql)
+        else:
+            self._cur.execute(pg_sql, params)
+        return self
+
+    def fetchone(self):
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        cols = [d.name for d in self._cur.description]
+        return HybridRow(cols, row)
+
+    def fetchall(self):
+        rows = self._cur.fetchall()
+        if not rows:
+            return []
+        cols = [d.name for d in self._cur.description]
+        return [HybridRow(cols, r) for r in rows]
+
+
+class PgConnWrapper:
+    def __init__(self, conn):
+        self._conn = conn
+
+    def cursor(self):
+        return PgCursorWrapper(self._conn.cursor())
+
+    def commit(self):
+        self._conn.commit()
+
+    def close(self):
+        self._conn.close()
+
+
+def _is_postgres():
+    return bool(DATABASE_URL and psycopg is not None)
+
 
 def get_db():
+    if DATABASE_URL:
+        if psycopg is None:
+            raise RuntimeError("DATABASE_URL is set but psycopg is not installed.")
+        return PgConnWrapper(psycopg.connect(DATABASE_URL))
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
     return conn
 
+
 def init_db():
+    global _DB_INITIALIZED
+    if _DB_INITIALIZED:
+        return
+
     conn = get_db()
     cursor = conn.cursor()
-    
-    cursor.executescript("""
-    CREATE TABLE IF NOT EXISTS tabCompany (
-        name TEXT PRIMARY KEY,
-        company_name TEXT,
-        email TEXT,
-        custom_whatsapp_number TEXT,
-        custom_whatsapp_api_url TEXT,
-        custom_whatsapp_token TEXT,
-        custom_whatsapp_from_id TEXT
-    );
+    pk_auto = "SERIAL PRIMARY KEY" if _is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
 
-    CREATE TABLE IF NOT EXISTS tabUser (
-        name TEXT PRIMARY KEY,
-        email TEXT,
-        password TEXT,
-        first_name TEXT,
-        last_name TEXT,
-        user_type TEXT DEFAULT 'Website User',
-        enabled INTEGER DEFAULT 1
-    );
+    statements = [
+        """CREATE TABLE IF NOT EXISTS tabCompany (
+            name TEXT PRIMARY KEY,
+            company_name TEXT,
+            email TEXT,
+            custom_whatsapp_number TEXT,
+            custom_whatsapp_api_url TEXT,
+            custom_whatsapp_token TEXT,
+            custom_whatsapp_from_id TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabUser (
+            name TEXT PRIMARY KEY,
+            email TEXT,
+            password TEXT,
+            first_name TEXT,
+            last_name TEXT,
+            user_type TEXT DEFAULT 'Website User',
+            enabled INTEGER DEFAULT 1
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS tabUserPermission (
+            name {pk_auto},
+            user TEXT,
+            allow TEXT,
+            for_value TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabSaaSPlan (
+            name TEXT PRIMARY KEY,
+            plan_name TEXT,
+            billing_interval TEXT,
+            price REAL,
+            whatsapp_limit INTEGER,
+            max_users INTEGER,
+            is_active INTEGER DEFAULT 1
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabSaaSSubscription (
+            name TEXT PRIMARY KEY,
+            tenant TEXT,
+            plan TEXT,
+            start_date TEXT,
+            end_date TEXT,
+            status TEXT,
+            stripe_subscription_id TEXT
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS tabWhatsAppMessage (
+            name {pk_auto},
+            company TEXT,
+            direction TEXT,
+            sender_number TEXT,
+            receiver_number TEXT,
+            message_text TEXT,
+            status TEXT,
+            timestamp TEXT,
+            sentiment TEXT DEFAULT 'Neutral',
+            lead_score INTEGER DEFAULT 50,
+            is_escalated INTEGER DEFAULT 0,
+            voice_transcript TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabWhatsAppSetting (
+            name TEXT PRIMARY KEY DEFAULT 'WhatsApp Setting',
+            api_url TEXT DEFAULT 'https://graph.facebook.com/v18.0',
+            auth_token TEXT,
+            from_number_id TEXT,
+            webhook_verify_token TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabStripeSetting (
+            name TEXT PRIMARY KEY DEFAULT 'Stripe Setting',
+            publishable_key TEXT,
+            secret_key TEXT,
+            webhook_signing_secret TEXT,
+            is_enabled INTEGER DEFAULT 1
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabWhatsAppTemplate (
+            name TEXT PRIMARY KEY,
+            template_name TEXT,
+            language_code TEXT DEFAULT 'en_US',
+            category TEXT DEFAULT 'MARKETING',
+            status TEXT DEFAULT 'APPROVED',
+            company TEXT,
+            body_text TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabWhatsAppCampaign (
+            name TEXT PRIMARY KEY,
+            campaign_name TEXT,
+            company TEXT,
+            template TEXT,
+            status TEXT DEFAULT 'Draft',
+            scheduled_datetime TEXT,
+            total_recipients INTEGER DEFAULT 0,
+            sent_count INTEGER DEFAULT 0,
+            failed_count INTEGER DEFAULT 0
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS tabWhatsAppAutoResponder (
+            name {pk_auto},
+            rule_name TEXT,
+            company TEXT,
+            match_type TEXT,
+            trigger_keyword TEXT,
+            reply_text TEXT,
+            is_active INTEGER DEFAULT 1
+        )""",
+        f"""CREATE TABLE IF NOT EXISTS tabTenantKnowledgeBase (
+            name {pk_auto},
+            document_title TEXT,
+            company TEXT,
+            content_text TEXT,
+            is_active INTEGER DEFAULT 1
+        )""",
+        """CREATE TABLE IF NOT EXISTS tabSaasSession (
+            sid TEXT PRIMARY KEY,
+            user_email TEXT,
+            role TEXT,
+            company TEXT,
+            created_at TEXT
+        )"""
+    ]
 
-    CREATE TABLE IF NOT EXISTS tabUserPermission (
-        name INTEGER PRIMARY KEY AUTOINCREMENT,
-        user TEXT,
-        allow TEXT,
-        for_value TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS tabSaaSPlan (
-        name TEXT PRIMARY KEY,
-        plan_name TEXT,
-        billing_interval TEXT,
-        price REAL,
-        whatsapp_limit INTEGER,
-        max_users INTEGER,
-        is_active INTEGER DEFAULT 1
-    );
-
-    CREATE TABLE IF NOT EXISTS tabSaaSSubscription (
-        name TEXT PRIMARY KEY,
-        tenant TEXT,
-        plan TEXT,
-        start_date TEXT,
-        end_date TEXT,
-        status TEXT,
-        stripe_subscription_id TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS tabWhatsAppMessage (
-        name INTEGER PRIMARY KEY AUTOINCREMENT,
-        company TEXT,
-        direction TEXT,
-        sender_number TEXT,
-        receiver_number TEXT,
-        message_text TEXT,
-        status TEXT,
-        timestamp TEXT,
-        sentiment TEXT DEFAULT 'Neutral',
-        lead_score INTEGER DEFAULT 50,
-        is_escalated INTEGER DEFAULT 0,
-        voice_transcript TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS tabWhatsAppSetting (
-        name TEXT PRIMARY KEY DEFAULT 'WhatsApp Setting',
-        api_url TEXT DEFAULT 'https://graph.facebook.com/v18.0',
-        auth_token TEXT,
-        from_number_id TEXT,
-        webhook_verify_token TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS tabStripeSetting (
-        name TEXT PRIMARY KEY DEFAULT 'Stripe Setting',
-        publishable_key TEXT,
-        secret_key TEXT,
-        webhook_signing_secret TEXT,
-        is_enabled INTEGER DEFAULT 1
-    );
-
-    CREATE TABLE IF NOT EXISTS tabWhatsAppTemplate (
-        name TEXT PRIMARY KEY,
-        template_name TEXT,
-        language_code TEXT DEFAULT 'en_US',
-        category TEXT DEFAULT 'MARKETING',
-        status TEXT DEFAULT 'APPROVED',
-        company TEXT,
-        body_text TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS tabWhatsAppCampaign (
-        name TEXT PRIMARY KEY,
-        campaign_name TEXT,
-        company TEXT,
-        template TEXT,
-        status TEXT DEFAULT 'Draft',
-        scheduled_datetime TEXT,
-        total_recipients INTEGER DEFAULT 0,
-        sent_count INTEGER DEFAULT 0,
-        failed_count INTEGER DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS tabWhatsAppAutoResponder (
-        name INTEGER PRIMARY KEY AUTOINCREMENT,
-        rule_name TEXT,
-        company TEXT,
-        match_type TEXT,
-        trigger_keyword TEXT,
-        reply_text TEXT,
-        is_active INTEGER DEFAULT 1
-    );
-
-    CREATE TABLE IF NOT EXISTS tabTenantKnowledgeBase (
-        name INTEGER PRIMARY KEY AUTOINCREMENT,
-        document_title TEXT,
-        company TEXT,
-        content_text TEXT,
-        is_active INTEGER DEFAULT 1
-    );
-    """)
+    for stmt in statements:
+        cursor.execute(stmt)
 
     cursor.execute("SELECT COUNT(*) FROM tabUser WHERE name = 'admin'")
     if cursor.fetchone()[0] == 0:
@@ -180,6 +279,7 @@ def init_db():
 
     conn.commit()
     conn.close()
+    _DB_INITIALIZED = True
 
 init_db()
 
@@ -1346,8 +1446,15 @@ class SaasDevHandler(http.server.BaseHTTPRequestHandler):
     def get_session(self):
         cookies = self.get_cookies()
         sid = cookies.get("sid")
-        if sid and sid in SESSIONS:
-            return SESSIONS[sid]
+        if not sid:
+            return None
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT user_email, role, company FROM tabSaasSession WHERE sid = ?", (sid,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            return {"user": row["user_email"], "role": row["role"], "company": row["company"]}
         return None
 
     def redirect(self, location):
@@ -1388,8 +1495,12 @@ class SaasDevHandler(http.server.BaseHTTPRequestHandler):
         elif parsed.path == "/logout":
             cookies = self.get_cookies()
             sid = cookies.get("sid")
-            if sid in SESSIONS:
-                del SESSIONS[sid]
+            if sid:
+                conn = get_db()
+                cursor = conn.cursor()
+                cursor.execute("DELETE FROM tabSaasSession WHERE sid = ?", (sid,))
+                conn.commit()
+                conn.close()
             self.send_response(302)
             self.send_header("Set-Cookie", "sid=deleted; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT")
             self.send_header("Location", "/login")
@@ -1561,7 +1672,11 @@ class SaasDevHandler(http.server.BaseHTTPRequestHandler):
                 company = perm_row["for_value"] if perm_row else ("Acme Corp" if role == "System Manager" else "")
 
                 sid = str(uuid.uuid4())
-                SESSIONS[sid] = {"user": user_email, "role": role, "company": company}
+                cursor.execute(
+                    "INSERT INTO tabSaasSession (sid, user_email, role, company, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (sid, user_email, role, company, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+                )
+                conn.commit()
 
                 redirect_url = "/saas-dashboard"
                 resp_data = json.dumps({"status": "success", "redirect": redirect_url}).encode("utf-8")
@@ -1680,10 +1795,12 @@ class SaasDevHandler(http.server.BaseHTTPRequestHandler):
 
                 cursor.execute("INSERT INTO tabWhatsAppMessage (company, direction, sender_number, receiver_number, message_text, status, timestamp, sentiment, lead_score, is_escalated) VALUES (?, 'Incoming', ?, '15550199', ?, 'Received', ?, ?, ?, ?)", (company, m.get("from", "+19876543210"), txt, now_str, sentiment, score, 1 if sentiment == "Urgent" else 0))
                 
-                cursor.execute("SELECT reply_text FROM tabWhatsAppAutoResponder WHERE company = ? AND is_active = 1 AND INSTR(?, LOWER(trigger_keyword)) > 0", (company, txt.lower()))
-                row = cursor.fetchone()
-                if row:
-                    cursor.execute("INSERT INTO tabWhatsAppMessage (company, direction, sender_number, receiver_number, message_text, status, timestamp, sentiment, lead_score) VALUES (?, 'Outgoing', '15550199', ?, ?, 'Sent', ?, 'Neutral', 50)", (company, m.get("from", "+19876543210"), f"[روبوت الرد]: {row['reply_text']}", now_str))
+                cursor.execute("SELECT trigger_keyword, reply_text FROM tabWhatsAppAutoResponder WHERE company = ? AND is_active = 1", (company,))
+                rows = cursor.fetchall()
+                txt_lower = txt.lower()
+                matched_row = next((r for r in rows if (r["trigger_keyword"] or "").lower() in txt_lower), None)
+                if matched_row:
+                    cursor.execute("INSERT INTO tabWhatsAppMessage (company, direction, sender_number, receiver_number, message_text, status, timestamp, sentiment, lead_score) VALUES (?, 'Outgoing', '15550199', ?, ?, 'Sent', ?, 'Neutral', 50)", (company, m.get("from", "+19876543210"), f"[روبوت الرد]: {matched_row['reply_text']}", now_str))
 
                 conn.commit()
 
